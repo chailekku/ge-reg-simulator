@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GE KKU Reg Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Sarabun', sans-serif; }
+        .schedule-container {
+            min-width: 1000px;
+            position: relative;
+        }
+        .schedule-grid-header {
+            display: grid;
+            grid-template-columns: 80px repeat(14, 1fr);
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+        }
+        .schedule-row {
+            display: grid;
+            grid-template-columns: 80px 1fr;
+            min-height: 80px;
+            border-bottom: 1px solid #f1f5f9;
+            position: relative;
+        }
+        .time-slot-marker {
+            display: grid;
+            grid-template-columns: repeat(14, 1fr);
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+        }
+        .time-slot-marker > div {
+            border-left: 1px solid #f1f5f9;
+            height: 100%;
+        }
+        .course-card {
+            position: absolute;
+            top: 8px;
+            bottom: 8px;
+            z-index: 20;
+            transition: all 0.2s ease;
+        }
+        .course-card:hover {
+            z-index: 30;
+            transform: scale(1.02);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .day-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+            background: #fdfdfd;
+            border-right: 1px solid #e2e8f0;
+        }
+        .course-card-transition { transition: all 0.2s ease-in-out; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <header id="app-header" class="fixed top-0 left-0 right-0 z-50 bg-white border-b border-slate-200 px-4 py-3 shadow-sm">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-orange-600 text-white p-2 rounded-lg shadow-lg">
+                    <i data-lucide="book-open"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-xl leading-tight text-slate-800"><a href=".">GE KKU Reg</a></h1>
+                    <p class="text-[10px] text-orange-600 uppercase font-bold tracking-wider">Simulator</p>
+                </div>
+            </div>
+
+            <nav id="switch-tab" class="hidden md:flex bg-slate-100 p-1 rounded-xl">
+				<button onclick="switchTab('search')" id="tab-search"
+					class="px-4 py-1.5 rounded-lg text-m font-bold transition-all bg-white shadow text-orange-600 hover:text-orange-600">
+					ค้นหาวิชาเรียน
+				</button>
+				<button onclick="switchTab('schedule')" id="tab-schedule"
+					class="px-4 py-1.5 rounded-lg text-m font-bold transition-all text-slate-600">
+					ตารางเรียนจำลอง (<span id="schedule-count1">0</span>)
+				</button>
+				<button onclick="switchTab('evaluation')" id="tab-evaluation"
+					class="px-4 py-1.5 rounded-lg text-m font-bold transition-all text-slate-600">
+					ประเมินการใช้งาน
+				</button>
+			</nav>
+
+			<!-- Mobile Menu Button -->
+			<button id="mobile-tab-btn"
+				class="md:hidden w-11 h-11 flex items-center justify-center bg-slate-100 rounded-xl">
+				<i data-lucide="menu"></i>
+			</button>
+        </div>
+    </header>
+
+	<!-- Mobile Tab Popup -->
+	<div id="mobile-tab-menu"
+		 class="fixed top-[70px] right-4 bg-white rounded-2xl shadow-2xl border border-slate-200 z-[80] hidden w-56">
+
+		<button data-tab="search"
+			class="mobile-tab-item w-full text-left px-4 py-3 rounded-xl font-bold hover:bg-slate-50">
+			🔍 ค้นหาวิชาเรียน
+		</button>
+
+		<button data-tab="schedule"
+			class="mobile-tab-item w-full text-left px-4 py-3 rounded-xl font-bold hover:bg-slate-50">
+			🗓️ ตารางเรียนจำลอง (<span id="schedule-count2">0</span>)
+		</button>
+
+		<button data-tab="evaluation"
+			class="mobile-tab-item w-full text-left px-4 py-3 rounded-xl font-bold hover:bg-slate-50">
+			📋 ประเมินการใช้งาน
+		</button>
+	</div>
+
+    <main id="app-main" class="max-w-7xl mx-auto p-4 md:p-6">
+        <!-- LAYOUT WRAPPER -->
+        <div id="search-layout" class="grid grid-cols-1 lg:grid-cols-4 gap-2">
+
+            <!-- ASIDE (แยกออกจาก view-search) -->
+            <aside id="app-aside" class="lg:col-span-1">
+                <div id="filter-aside"
+                     class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm fixed w-[280px] lg:w-[280px] transform -translate-x-full lg:translate-x-0 transition-transform duration-300 z-[60] left-0 lg:left-auto">
+                <!--    <div class="flex items-center gap-2 mb-6 font-bold text-stone-700 border-b border-stone-50 pb-2">
+                        <i data-lucide="filter" class="w-5 h-5 text-orange-500"></i>
+                        ตัวกรองข้อมูล
+                    </div>
+		  -->
+                    
+                    <div class="space-y-5">
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">ปีการศึกษา/ภาคเรียนที่</label>
+                            <select id="filter-semester" onchange="renderCourses()" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-200"></select>
+                        </div>
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">วิทยาเขต</label>
+                            <select id="filter-campus" onchange="renderCourses()" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-200"></select>
+                        </div>
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">ระบบหลักสูตร</label>
+                            <select id="filter-program" onchange="renderCourses()" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-200"></select>
+                        </div>
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">แก่นการเรียนรู้</label>
+                            <select id="filter-core" onchange="renderCourses()" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-200"></select>
+                        </div>
+
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">วันเรียน</label>
+                            <div id="filter-days" class="grid grid-cols-3 gap-2"></div>
+                        </div>
+
+                        <div>
+                            <label class="text-[14px] font-bold text-stone-600 uppercase block mb-2 tracking-wide">ช่วงเวลาเรียน</label>
+                            <div class="space-y-2">
+                                <div class="flex items-center gap-2">
+                                    <select id="filter-time-start" onchange="renderCourses()" class="bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-orange-200 w-full">
+                                        <option value="">ทั้งหมด</option>
+                                    </select>
+				    <span class="text-[14px] text-stone-600 w-0">-</span>
+                                    <select id="filter-time-end" onchange="renderCourses()" class="bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-orange-200 w-full">
+                                        <option value="">ทั้งหมด</option>
+                                    </select>
+				    <span class="text-[14px] text-stone-600 w-0">น.</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="border-t border-stone-50 mt-4">
+                            <button onclick="resetAllFilters()" class="w-full py-2.5 bg-orange-50 text-orange-600 border border-orange-100 rounded-xl text-sm font-bold flex items-center justify-center gap-2 hover:bg-orange-600 hover:text-white transition-colors">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ล้างตัวกรองทั้งหมด
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- CONTENT (view-search เหลือแต่ content) -->
+            <div id="view-search" class="lg:col-span-3 space-y-4">
+
+               <div id="search-box"
+				 class="fixed z-40 bg-white py-1 space-y-2 px-4 md:px-0">
+                    <div class="flex items-center gap-3 py-1">
+						<div class="relative flex-1">
+							<i data-lucide="search" class="absolute left-3 top-6 -translate-y-1/2 text-slate-400"></i>
+							<input
+								type="text"
+								id="search-input"
+								oninput="renderCourses()"
+								placeholder="รหัสวิชา หรือ ชื่อวิชา..."
+								class="w-full pl-10 pr-4 py-3 bg-white border rounded-2xl shadow-sm">
+						</div>
+
+						<!-- ปุ่ม Filter -->
+						<button
+							id="open-filter-btn"
+							class="lg:hidden w-12 h-12 flex items-center justify-center
+								   bg-orange-600 text-white rounded-2xl shadow">
+							<i data-lucide="filter" class="w-5 h-5"></i>
+						</button>
+					</div>
+
+					<div class="flex items-center justify-between px-2">
+                        <div id="result-count" class="text-base text-slate-500 font-bold">
+                            กำลังโหลด...
+                        </div>
+
+                        <button
+                            id="clear-all-btn"
+                            onclick="clearAllSelectedCourses()"
+                            class="text-[14px] font-bold text-red-600 bg-stone-200 hover:text-white hover:bg-red-800 px-4 py-2 rounded-xl text-sm transition-all">
+                            ยกเลิกที่เลือกทั้งหมด
+                        </button>
+                    </div>
+				</div>
+                
+                <div id="course-container" class="space-y-4"></div>
+            </div>
+        </div>
+
+        <!-- Schedule View -->
+        <div id="view-schedule" class="hidden space-y-6">
+            <!-- Schedule Notice Banner -->
+            <div id="schedule-notice"
+                class="hidden bg-yellow-50 border border-yellow-200 text-yellow-900 px-4 py-3 rounded-2xl flex items-start gap-3 shadow-sm">
+
+                <div class="flex-1 text-md font-bold leading-relaxed">
+                    ข้อมูลสำหรับวางแผนการลงทะเบียนเรียน ยังไม่ใช่การลงทะเบียนเรียนจริง นักศึกษาสามารถดำเนินการลงทะเบียนเรียนได้ที่ <a href="https://reg.kku.ac.th" target="_blank">https://reg.kku.ac.th</a>
+                </div>
+
+                <button id="close-schedule-notice"
+                        class="text-yellow-700 hover:text-red-600 text-xl font-bold leading-none">
+                    ×
+                </button>
+            </div>
+            <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mt-[100px]">
+                <h2 id="schedule-heading" class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="calendar" class="text-orange-600"></i> ตารางเรียนจำลอง
+                </h2>
+                <div id="schedule-total" class="w-fit self-start md:self-auto font-bold bg-orange-50 text-orange-700 px-6 py-2 rounded-full border border-orange-100">
+                    หน่วยกิตรวมในตาราง <span id="total-credits">0</span> หน่วยกิต
+                </div>
+            </div>
+
+            <div id="schedule-grid-wrapper" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto no-scrollbar">
+                <div class="schedule-container">
+                    <!-- Header -->
+                    <div class="schedule-grid-header">
+                        <div class="py-4 flex items-center justify-center font-bold text-[14px] text-slate-400">วัน/เวลา</div>
+                        <div id="time-headers" class="contents"></div>
+                    </div>
+                    <!-- Body -->
+                    <div id="schedule-body"></div>
+                </div>
+            </div>
+
+            <div class="flex justify-left">
+                <button
+                    onclick="downloadSchedulePNG()"
+                    class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-3 py-2 rounded-2xl shadow-lg transition-all flex items-center gap-2">
+                    <i data-lucide="download"></i>
+                    ดาวน์โหลดตารางเรียน PNG
+                </button>
+            </div>
+
+            <div id="selected-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+
+        <div id="view-evaluation" class="hidden space-y-6 max-w-2xl mx-auto bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm">
+            <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+                <i data-lucide="clipboard-check" class="text-orange-600"></i> แบบประเมินการใช้งานระบบ
+            </h2>
+            <form id="evaluation-form" onsubmit="submitEvaluation(event)" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">สถานะผู้ประเมิน (Status)</label>
+                    <select id="eval-status" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-4 py-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-orange-200">
+                        <option value="" disabled selected>ระบุสถานะของคุณ</option>
+                        <option value="นักศึกษา">นักศึกษา</option>
+                        <option value="อาจารย์">อาจารย์</option>
+                        <option value="บุคลากรสายสนับสนุน">บุคลากรสายสนับสนุน</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">คณะ / หน่วยงานที่สังกัด (Faculty)</label>
+					<select id="eval-faculty" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-4 py-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-orange-200">
+                        <option value="" disabled selected>ระบุคณะ / หน่วยงานที่สังกัด</option>
+                        <option value="คณะเกษตรศาสตร์">คณะเกษตรศาสตร์</option>
+						<option value="คณะทันตแพทยศาสตร์">คณะทันตแพทยศาสตร์</option>
+						<option value="คณะเทคนิคการแพทย์">คณะเทคนิคการแพทย์</option>
+						<option value="คณะเทคโนโลยี">คณะเทคโนโลยี</option>
+						<option value="คณะนิติศาสตร์">คณะนิติศาสตร์</option>
+						<option value="คณะบริหารธุรกิจและการบัญชี">คณะบริหารธุรกิจและการบัญชี</option>
+						<option value="คณะพยาบาลศาสตร์">คณะพยาบาลศาสตร์</option>
+						<option value="คณะแพทยศาสตร์">คณะแพทยศาสตร์</option>
+						<option value="คณะเภสัชศาสตร์">คณะเภสัชศาสตร์</option>
+						<option value="คณะมนุษยศาสตร์และสังคมศาสตร์">คณะมนุษยศาสตร์และสังคมศาสตร์</option>
+						<option value="คณะวิทยาศาสตร์">คณะวิทยาศาสตร์</option>
+						<option value="คณะวิศวกรรมศาสตร์">คณะวิศวกรรมศาสตร์</option>
+						<option value="คณะศิลปกรรมศาสตร์">คณะศิลปกรรมศาสตร์</option>
+						<option value="คณะศึกษาศาสตร์">คณะศึกษาศาสตร์</option>
+						<option value="คณะเศรษฐศาสตร์">คณะเศรษฐศาสตร์</option>
+						<option value="คณะสถาปัตยกรรมศาสตร์">คณะสถาปัตยกรรมศาสตร์</option>
+						<option value="คณะสหวิทยาการ">คณะสหวิทยาการ</option>
+						<option value="คณะสัตวแพทยศาสตร์">คณะสัตวแพทยศาสตร์</option>
+						<option value="คณะสาธารณสุขศาสตร์">คณะสาธารณสุขศาสตร์</option>
+						<option value="บัณฑิตวิทยาลัย">บัณฑิตวิทยาลัย</option>
+						<option value="วิทยาลัยการคอมพิวเตอร์">วิทยาลัยการคอมพิวเตอร์</option>
+						<option value="วิทยาลัยการปกครองท้องถิ่น">วิทยาลัยการปกครองท้องถิ่น</option>
+						<option value="วิทยาลัยนานาชาติ">วิทยาลัยนานาชาติ</option>
+						<option value="วิทยาลัยบัณฑิตศึกษาการจัดการ">วิทยาลัยบัณฑิตศึกษาการจัดการ</option>
+						<option value="สถาบันการสอนวิชาศึกษาทั่วไป">สถาบันการสอนวิชาศึกษาทั่วไป</option>
+						<option value="สถาบันภาษา">สถาบันภาษา</option>
+						<option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                </div>
+
+                <div class="bg-stone-50 p-4 rounded-2xl border border-stone-100">
+                    <label class="block text-sm font-bold text-slate-700 mb-3">1. หน้าตาทันสมัย และใช้งานง่ายไม่ซับซ้อน (Usability)</label>
+                    <div class="flex gap-3 items-center justify-center md:justify-start">
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยน้อยที่สุด</span>
+                        <div class="flex gap-2">
+                            ${[1,2,3,4,5].map(num => "<label class='cursor-pointer'><input type='radio' name='eval-usability' value='" + num + "' required class='peer sr-only'><span class='w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-700 font-bold peer-checked:bg-orange-600 peer-checked:text-white hover:bg-orange-50 transition-all'>" + num + "</span></label>").join('')}
+                        </div>
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยมากที่สุด</span>
+                    </div>
+                </div>
+
+                <div class="bg-stone-50 p-4 rounded-2xl border border-stone-100">
+                    <label class="block text-sm font-bold text-slate-700 mb-3">2. ค้นหาข้อมูลได้รวดเร็ว และถูกต้อง (Data Accuracy)</label>
+                    <div class="flex gap-3 items-center justify-center md:justify-start">
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยน้อยที่สุด</span>
+                        <div class="flex gap-2">
+                            ${[1,2,3,4,5].map(num => "<label class='cursor-pointer'><input type='radio' name='eval-accuracy' value='" + num + "' required class='peer sr-only'><span class='w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-700 font-bold peer-checked:bg-orange-600 peer-checked:text-white hover:bg-orange-50 transition-all'>" + num + "</span></label>").join('')}
+                        </div>
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยมากที่สุด</span>
+                    </div>
+                </div>
+
+                <div class="bg-stone-50 p-4 rounded-2xl border border-stone-100">
+                    <label class="block text-sm font-bold text-slate-700 mb-3">3. มีประโยชน์ต่อการวางแผนลงทะเบียนเรียนจริง (Utility)</label>
+                    <div class="flex gap-3 items-center justify-center md:justify-start">
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยน้อยที่สุด</span>
+                        <div class="flex gap-2">
+                            ${[1,2,3,4,5].map(num => "<label class='cursor-pointer'><input type='radio' name='eval-utility' value='" + num + "' required class='peer sr-only'><span class='w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-700 font-bold peer-checked:bg-orange-600 peer-checked:text-white hover:bg-orange-50 transition-all'>" + num + "</span></label>").join('')}
+                        </div>
+                        <span class="text-xs text-slate-400 font-bold">เห็นด้วยมากที่สุด</span>
+                    </div>
+                </div>
+
+				<div>
+					<label class="block text-sm font-bold text-slate-700 mb-2">
+						ข้อเสนอแนะเพิ่มเติม (ถ้ามี)
+					</label>
+					<textarea
+						id="eval-suggestion"
+						rows="4"
+						placeholder="กรุณาระบุข้อเสนอแนะเพิ่มเติม..."
+						class="w-full bg-stone-50 border border-stone-200 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-orange-200 resize-y"
+					></textarea>
+				</div>
+
+                <button type="submit" id="submit-eval-btn" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2">
+                    <i data-lucide="send" class="w-4 h-4"></i> ส่งข้อมูลการประเมิน
+                </button>
+            </form>
+        </div>
+	
+	    <div id="filter-overlay" class="fixed inset-0 bg-black/40 z-[55] hidden lg:hidden"></div>
+        <footer id="app-footer"
+            class="fixed bottom-0 left-0 right-0 z-[90] bg-slate-900 text-white border-t border-slate-700">
+
+            <!-- DESKTOP -->
+            <div class="hidden md:flex max-w-7xl mx-auto px-4 py-1 items-center justify-center gap-3 text-sm font-bold">
+                <span>พบปัญหาการใช้งาน ติดต่อ</span>
+
+                <a href="https://www.facebook.com/GETIKKU"
+                target="_blank"
+                class="flex items-center gap-2 text-blue-400 hover:text-blue-300 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M16 8.049c0-4.446-3.582-8.05-8-8.05C3.58 0-.002 3.603-.002 8.05c0 4.017 2.926 7.347 6.75 7.951v-5.625h-2.03V8.05H6.75V6.275c0-2.017 1.195-3.131 3.022-3.131.876 0 1.791.157 1.791.157v1.98h-1.009c-.993 0-1.303.621-1.303 1.258v1.51h2.218l-.354 2.326H9.25V16c3.824-.604 6.75-3.934 6.75-7.951"/>
+                    </svg>
+                    GE KKU NextGen - สถาบันการสอนวิชาศึกษาทั่วไป มข.
+                </a>
+
+                <span>|</span>
+
+                <a href="mailto:chaile@kku.ac.th"
+                class="flex items-center gap-2 text-orange-400 hover:text-orange-300 transition-colors">
+                    <i data-lucide="mail" class="w-5 h-5"></i>
+                    chaile@kku.ac.th
+                </a>
+            </div>
+
+            <!-- MOBILE (icons only) -->
+            <div class="md:hidden flex items-center justify-center gap-2 py-3 text-white text-sm">
+                <span>พบปัญหาการใช้งาน ติดต่อ</span>
+                <a href="https://www.facebook.com/GETIKKU"
+                target="_blank"
+                class="flex items-center gap-2 text-blue-400 hover:text-blue-300 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M16 8.049c0-4.446-3.582-8.05-8-8.05C3.58 0-.002 3.603-.002 8.05c0 4.017 2.926 7.347 6.75 7.951v-5.625h-2.03V8.05H6.75V6.275c0-2.017 1.195-3.131 3.022-3.131.876 0 1.791.157 1.791.157v1.98h-1.009c-.993 0-1.303.621-1.303 1.258v1.51h2.218l-.354 2.326H9.25V16c3.824-.604 6.75-3.934 6.75-7.951"/>
+                    </svg>
+                </a>
+
+                <span>|</span>
+
+                <a href="mailto:chaile@kku.ac.th" class="text-orange-400">
+                    <i data-lucide="mail" class="w-5 h-5"></i>
+                </a>
+            </div>
+
+        </footer>
+    </main>
+
+    <script>
+        const EVAL_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzlE19VllF4B4bxqxk_6Oa5a3lNGVKzN6iIcOJ3V-wobBPe6ICs-GBQD3W4UMO1gU5f/exec';
+
+document.addEventListener("DOMContentLoaded", function () {
+
+	lucide.createIcons();
+    
+    fetchData().then(() => {
+        initFilters();
+        renderCourses();
+
+        adjustLayout();
+        window.addEventListener('resize', adjustLayout);
+           
+    });
+
+    const asideEl = document.getElementById('filter-aside');
+	const overlay = document.getElementById('filter-overlay');
+	const openBtn = document.getElementById('open-filter-btn');
+
+	function openFilter() {
+	    asideEl.classList.remove('-translate-x-full');
+	    overlay.classList.remove('hidden');
+	}
+
+	function closeFilter() {
+	    asideEl.classList.add('-translate-x-full');
+	    overlay.classList.add('hidden');
+	}
+
+	openBtn.addEventListener('click', openFilter);
+	overlay.addEventListener('click', closeFilter);
+
+
+	const mobileBtn = document.getElementById('mobile-tab-btn');
+	const mobileMenu = document.getElementById('mobile-tab-menu');
+
+	function setMenuIcon(isOpen) {
+		mobileBtn.innerHTML = isOpen
+			? '<i data-lucide="x"></i>'
+			: '<i data-lucide="menu"></i>';
+		lucide.createIcons();
+	}
+
+	function openMobileTabMenu() {
+		mobileMenu.classList.remove('hidden');
+		setMenuIcon(true);
+	}
+
+	function closeMobileTabMenu() {
+		mobileMenu.classList.add('hidden');
+		setMenuIcon(false);
+	}
+
+	mobileBtn.addEventListener('click', (e) => {
+		e.stopPropagation();
+		mobileMenu.classList.contains('hidden')
+			? openMobileTabMenu()
+			: closeMobileTabMenu();
+	});
+
+	// ✅ กดเลือกเมนู → สลับแท็บ → ปิดเมนูทันที
+	document.querySelectorAll('.mobile-tab-item').forEach(btn => {
+		btn.addEventListener('click', (e) => {
+			e.stopPropagation();
+			const tab = btn.dataset.tab;
+			switchTab(tab);
+			closeMobileTabMenu();
+		});
+	});
+
+	// ปิดเมื่อกดที่อื่น
+	document.addEventListener('click', (e) => {
+		if (!mobileMenu.contains(e.target) && !mobileBtn.contains(e.target)) {
+			closeMobileTabMenu();
+		}
+	});
+
+	// ตั้งค่าไอคอนเริ่มต้น
+	setMenuIcon(false);
+
+    const closeNoticeBtn = document.getElementById('close-schedule-notice');
+    if (closeNoticeBtn) {
+        closeNoticeBtn.addEventListener('click', () => {
+            document.getElementById('schedule-notice').classList.add('hidden');
+            sessionStorage.setItem('hideScheduleNotice', '1');
+        });
+    }
+
+});
+
+	  const SHEET_ID = '1sQY1bK8kxDfoTtQyZXTOQXZt8oQdRHPcnOYKWdtkLdA';
+    const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=reg&range=A1:Z`;
+
+    let COURSES_DATA = [];
+    const DAYS = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+        
+    // กำหนดสีประจำวัน
+    const DAY_COLORS = {
+        'จันทร์': '#fde047',
+        'อังคาร': '#f472b6',
+        'พุธ': '#22c55e',
+        'พฤหัสบดี': '#f97316',
+        'ศุกร์': '#3b82f6',
+        'เสาร์': '#bf40bf'
+    };
+
+        const GRID_START = 9;
+        const GRID_END = 20;
+        const TOTAL_HOURS = GRID_END - GRID_START;
+
+        let currentFilters = { selectedDays: [] };
+        let selectedCourses = [];
+
+
+        async function fetchData() {
+            try {
+                const response = await fetch(CSV_URL);
+                const data = await response.text();
+                const rows = data.split(/\r?\n/).map(row => row.split(',').map(v => v.replace(/^"|"$/g, '').trim()));
+                const headers = rows[0];
+                const rawData = rows.slice(1).map(row => {
+                    let obj = {};
+                    headers.forEach((h, i) => { if(row[i] !== undefined) obj[h] = row[i]; });
+                    return obj;
+                });
+
+                const grouped = {};
+                rawData.forEach(item => {
+                    const id = item.Course_ID_Name;
+                    if (!id) return;
+                    const key = `${id}_${item.Year_Semester}`;
+                    if (!grouped[key]) grouped[key] = { courseIdName: id, yearSemester: item.Year_Semester, sections: [] };
+                    grouped[key].sections.push({
+                        courseID: item.Course_ID,
+                        sectionNo: item.Section,
+                        day: (item.Day || '').trim(),
+                        time: (item.Time || '').trim(),
+                        instructor: item.Instructor,
+                        credits: (item.Credit || '0').split('(')[0].trim(),
+                        campus: item.Campus || 'ไม่ระบุ',
+                        programSystem: item.Program_System || 'ไม่ระบุ',
+                        core: item.Core || 'ไม่ระบุ',
+                        room: item.Room || '-',
+                        seatTotal: parseInt(item.Seat_Total) || 0,
+                        seatReg: parseInt(item.Seat_Registration) || 0
+                    });
+                });
+                COURSES_DATA = Object.values(grouped);
+            } catch (e) { console.error(e); }
+        }
+
+        function initFilters() {
+            if (COURSES_DATA.length === 0) return;
+
+            const semesters = [...new Set(COURSES_DATA.map(c => c.yearSemester))].sort((a,b) => b.localeCompare(a));
+            document.getElementById('filter-semester').innerHTML = semesters.map(s => `<option value="${s}">${s}</option>`).join('');
+            
+            const getUnique = (pathFn) => [...new Set(COURSES_DATA.flatMap(pathFn))].filter(v => v).sort();
+            document.getElementById('filter-campus').innerHTML = ['All', ...getUnique(c => c.sections.map(s => s.campus))].map(s => `<option value="${s}">${s}</option>`).join('');
+			
+			//document.getElementById('filter-core').innerHTML = ['All', ...getUnique(c => c.sections.map(s => s.core))].map(s => `<option value="${s}">${s}</option>`).join('');
+
+			let cores = [...new Set(
+				COURSES_DATA.flatMap(c => c.sections.map(s => s.core).filter(Boolean))
+			)].sort();
+
+			const CORE_LAST = 'วิชาเลือกเสรี';
+
+			if (cores.includes(CORE_LAST)) {
+				cores = cores.filter(c => c !== CORE_LAST);
+				cores.push(CORE_LAST);
+			}
+
+			document.getElementById('filter-core').innerHTML =
+				['All', ...cores]
+					.map(s => `<option value="${s}">${s}</option>`)
+					.join('');
+
+            document.getElementById('filter-program').innerHTML = ['All', ...getUnique(c => c.sections.map(s => s.programSystem))].map(s => `<option value="${s}">${s}</option>`).join('');
+
+            const startTimeSelect = document.getElementById('filter-time-start');
+            const endTimeSelect = document.getElementById('filter-time-end');
+
+		// เริ่ม : 09:00 → 13:00
+		for (let h = 9; h <= 16; h++) {
+		    const timeStr = `${String(h).padStart(2, '0')}:00`;
+		    startTimeSelect.innerHTML += `<option value="${timeStr}">${timeStr}</option>`;
+		}
+
+		// ถึง : 12:00 → 19:00
+		for (let h = 12; h <= 19; h++) {
+		    const timeStr = `${String(h).padStart(2, '0')}:00`;
+		    endTimeSelect.innerHTML += `<option value="${timeStr}">${timeStr}</option>`;
+		}
+
+            const dayContainer = document.getElementById('filter-days');
+            dayContainer.innerHTML = '';
+            DAYS.forEach(day => {
+                const btn = document.createElement('button');
+                btn.id = `day-btn-${day}`;
+                btn.className = 'px-2 py-1.5 text-[14px] font-bold rounded-lg border border-slate-200 text-slate-500 transition-all hover:text-slate-500 hover:bg-[' + DAY_COLORS[day] + ']';
+                btn.textContent = day;
+                
+                // ✅ hover
+                btn.addEventListener('mouseenter', () => {
+                    if (!currentFilters.selectedDays.includes(day)) {
+                        btn.style.backgroundColor = DAY_COLORS[day];
+                        btn.style.color = (day === 'จันทร์') ? '#334155' : '#ffffff'; // slate-500 vs white
+                        btn.style.borderColor = 'transparent';
+                    }
+                });
+                
+                btn.addEventListener('mouseleave', () => {
+                    if (!currentFilters.selectedDays.includes(day)) {
+                        btn.style.backgroundColor = '';
+                        btn.style.color = '';
+                        btn.style.borderColor = '';
+                    }
+                });
+
+                btn.onclick = () => {
+                    const idx = currentFilters.selectedDays.indexOf(day);
+                    if (idx === -1) {
+                        currentFilters.selectedDays.push(day);
+                        btn.style.backgroundColor = DAY_COLORS[day];
+                        btn.style.color = day === 'จันทร์' ? '#000' : '#fff'; // สีเหลืองวันจันทร์ใช้ตัวอักษรดำเพื่อให้เห็นชัด
+                        btn.classList.remove('text-slate-50', 'border-slate-200');
+                        btn.classList.add('border-transparent');
+                    } else {
+                        currentFilters.selectedDays.splice(idx, 1);
+                        btn.style.backgroundColor = '';
+                        btn.style.color = '';
+                        btn.classList.add('text-slate-500', 'border-slate-200');
+                        btn.classList.remove('border-transparent');
+                    }
+                    renderCourses();
+                };
+                dayContainer.appendChild(btn);
+            });
+
+            let timeHeaderHtml = '';
+            for(let i = GRID_START; i < (GRID_END); i++) {
+                timeHeaderHtml += `<div class="py-4 border-l border-slate-100 text-[14px] font-bold text-slate-400 text-left">${String(i).padStart(2, '0')}:00</div>`;
+            }
+            document.getElementById('time-headers').innerHTML = timeHeaderHtml;
+        }
+
+        function resetAllFilters() {
+            document.getElementById('filter-campus').value = 'All';
+            document.getElementById('filter-program').value = 'All';
+            document.getElementById('filter-core').value = 'All';
+            document.getElementById('search-input').value = '';
+            document.getElementById('filter-time-start').value = '';
+            document.getElementById('filter-time-end').value = '';
+            currentFilters.selectedDays = [];
+            document.querySelectorAll('#filter-days button').forEach(b => {
+                b.style.backgroundColor = '';
+                b.style.color = '';
+                b.classList.add('bg-white', 'text-slate-500', 'border-slate-200');
+                b.classList.remove('border-transparent');
+            });
+            renderCourses();
+        }
+
+        function parseTimeValue(tStr) {
+            if (!tStr) return { start: 0, end: 0 };
+            if (!tStr.includes('-')) {
+                const [h, m] = tStr.trim().split(':').map(Number);
+                const val = (h || 0) + ((m || 0) / 60);
+                return { start: val, end: val };
+            }
+            const [s, e] = tStr.split('-').map(t => {
+                const [h, m] = t.trim().split(':').map(Number);
+                return (h || 0) + ((m || 0) / 60);
+            });
+            return { start: s || 0, end: e || 0 };
+        }
+
+        function renderCourses() {
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const semester = document.getElementById('filter-semester').value;
+            const campus = document.getElementById('filter-campus').value;
+            const core = document.getElementById('filter-core').value;
+            const program = document.getElementById('filter-program').value;
+            const timeStart = document.getElementById('filter-time-start').value;
+            const timeEnd = document.getElementById('filter-time-end').value;
+
+            const filterStartVal = timeStart ? parseTimeValue(timeStart).start : -1;
+            const filterEndVal = timeEnd ? parseTimeValue(timeEnd).start : 25;
+            
+            const filtered = COURSES_DATA.map(c => {
+                if (c.yearSemester !== semester) return null;
+                if (search && !c.courseIdName.toLowerCase().includes(search)) return null;
+
+                const validSections = c.sections.filter(s => {
+                    if (campus !== 'All' && s.campus !== campus) return false;
+                    if (core !== 'All' && s.core !== core) return false;
+                    if (program !== 'All' && s.programSystem !== program) return false;
+                    if (currentFilters.selectedDays.length > 0 && !currentFilters.selectedDays.includes(s.day)) return false;
+                    
+                    const secTimes = parseTimeValue(s.time);
+                    if (filterStartVal !== -1 && secTimes.start < filterStartVal) return false;
+                    if (filterEndVal !== 25 && secTimes.end > filterEndVal) return false;
+
+                    return true;
+                });
+
+                return validSections.length > 0 ? { ...c, sections: validSections } : null;
+            }).filter(c => c);
+
+            document.getElementById('result-count').textContent = `พบข้อมูล ${filtered.length} รายวิชา`;
+            document.getElementById('course-container').innerHTML = filtered.map((c, i) => {
+                const isAdded = selectedCourses.some(sc => sc.courseIdName === c.courseIdName);
+                const currentSec = c.sections[0];
+                
+                return `
+                <div class="bg-white rounded-2xl border border-stone-200 shadow-sm course-card-transition overflow-hidden">
+                    <div class="p-4">
+                        <div class="flex flex-col md:flex-row justify-between items-start mb-4 gap-4">
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-xl font-bold text-stone-800 leading-tight">
+                                    <a 
+                                    href="https://genedu.kku.ac.th/courses/${currentSec.courseID.toLowerCase().replace(/^([a-z]{2})(\d{3})(\d{3})$/, '$1-$2-$3')}"
+                                    target="_blank"
+                                    class="hover:text-orange-600 transition-colors"
+                                    >
+                                    ${c.courseIdName}
+                                    </a>
+                                    </h3>
+                                    <span class="px-2 py-0.5 bg-orange-100 text-orange-700 text-[14px] font-bold rounded">
+                                    ${currentSec.credits} หน่วยกิต
+                                    </span>
+                                    <span class="px-2 py-0.5 bg-blue-100 text-blue-700 text-[14px] font-bold rounded">
+                                    ${c.yearSemester}
+                                    </span>
+                                </div>
+                                <div class="flex gap-2 mt-2">
+                                    <span class="px-2 py-0.5 bg-orange-500 text-white text-[14px] font-bold rounded uppercase">${currentSec.core}</span>
+                                </div>
+
+                            </div>
+                                <button onclick="toggleCourse('${encodeURIComponent(c.courseIdName)}', ${i})" class="w-full md:w-auto px-6 py-2.5 rounded-xl font-bold text-sm transition-all ${isAdded ? 'bg-stone-200 text-slate-600' : 'bg-green-700 text-white shadow-lg active:scale-95'}">
+                                    ${isAdded ? 'ยกเลิก' : 'เลือกวิชานี้'}
+                                </button>
+                            </div>
+                            <div class="mb-4">
+                                <label class="text-[14px] font-bold text-stone-600 block mb-1 uppercase">กลุ่มเรียน (Section)</label>
+                                <select id="sec-select-${i}" onchange="updateCardDisplay(${i})" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2.5 text-sm font-bold outline-none">
+                                ${c.sections.map((s) => `
+                                    <option value='${JSON.stringify(s)}'>
+                                        SEC ${s.sectionNo} (${s.campus}) [${s.programSystem}] - ${s.day} ${s.time} น.
+                                    </option>`).join('')}
+                                </select>
+                            </div>
+                                <div id="card-detail-${i}" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-stone-50 rounded-xl border border-stone-100">
+                                    ${getDetailHtml(currentSec)}
+                                </div>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            const clearBtn = document.getElementById('clear-all-btn');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', selectedCourses.length === 0);
+            }
+            lucide.createIcons();
+			adjustLayout();
+        }
+
+        function getDetailHtml(s) {
+            return `
+                <div><span class="text-[14px] font-bold text-stone-600 block uppercase">อาจารย์</span><span class="text-sm font-bold text-stone-700 truncate block">${s.instructor || '-'}</span></div>
+                <div><span class="text-[14px] font-bold text-stone-600 block uppercase">วัน-เวลา</span><span class="text-sm font-bold text-stone-700">${s.day} ${s.time}</span></div>
+                <div><span class="text-[14px] font-bold text-stone-600 block uppercase">ห้อง</span><span class="text-sm font-bold text-stone-700">${s.room}</span></div>
+                <div><span class="text-[14px] font-bold text-stone-600 block uppercase">ที่นั่ง (ลงทะเบียน/เปิดรับ)</span><span class="text-sm font-bold text-stone-700">${s.seatReg}/${s.seatTotal}</span></div>
+            `;
+        }
+
+        function updateCardDisplay(idx) {
+            const select = document.getElementById(`sec-select-${idx}`);
+            if(!select) return;
+            const section = JSON.parse(select.value);
+            document.getElementById(`card-detail-${idx}`).innerHTML = getDetailHtml(section);
+        }
+
+        function toggleCourse(name, idx) {
+            const courseName = decodeURIComponent(name);
+            const existsIdx = selectedCourses.findIndex(sc => sc.courseIdName === courseName);
+            
+            if (existsIdx !== -1) {
+                selectedCourses.splice(existsIdx, 1);
+            } else {
+                const select = document.getElementById(`sec-select-${idx}`);
+                if (!select) return;
+                const section = JSON.parse(select.value);
+                const { start, end } = parseTimeValue(section.time);
+                
+                const hasOverlap = selectedCourses.some(sc => {
+                    if (sc.day !== section.day) return false;
+                    const ex = parseTimeValue(sc.time);
+                    return (start < ex.end && end > ex.start);
+                });
+
+                if (hasOverlap) {
+                    showToast("⚠️ เวลาเรียนซ้ำกับวิชาที่เลือกไว้แล้ว!", "bg-red-600");
+                    return;
+                }
+                selectedCourses.push({ courseIdName: courseName, ...section });
+                showToast("✅ เพิ่มลงตารางแล้ว", "bg-green-600");
+            }
+            renderCourses();
+            renderSchedule();
+        }
+
+        function clearAllSelectedCourses() {
+            if (selectedCourses.length === 0) return;
+
+            selectedCourses = [];
+            renderCourses();
+            renderSchedule();
+            showToast("🗑️ ล้างวิชาที่เลือกทั้งหมดแล้ว", "bg-red-600");
+        }
+
+        function showToast(msg, bg) {
+            const t = document.createElement('div');
+            t.className = `fixed bottom-10 left-1/2 -translate-x-1/2 ${bg} text-white px-8 py-3 rounded-full shadow-2xl z-[100] font-bold text-sm transition-all duration-300`;
+            t.textContent = msg;
+            document.body.appendChild(t);
+            setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 2000);
+        }
+
+        function renderSchedule() {
+            document.getElementById('schedule-count1').textContent = selectedCourses.length;
+            document.getElementById('schedule-count2').textContent = selectedCourses.length;
+            document.getElementById('total-credits').textContent = selectedCourses.reduce((s, c) => s + parseFloat(c.credits), 0);
+
+            document.getElementById('schedule-body').innerHTML = DAYS.map(day => {
+                const items = selectedCourses.filter(sc => sc.day === day);
+                return `
+                <div class="schedule-row">
+                    <div class="day-label text-sm" style="color: #000000; <!-- ${DAY_COLORS[day]} -->">${day}</div>
+                    <div class="relative">
+                        <div class="time-slot-marker">${'<div></div>'.repeat(11)}</div>
+                        ${items.map(sc => {
+                            const { start, end } = parseTimeValue(sc.time);
+                            const left = ((start - GRID_START) / TOTAL_HOURS) * 100;
+                            const width = ((end - start) / TOTAL_HOURS) * 100;
+                            const bgCol = DAY_COLORS[day];
+                            return `
+                            <div class="course-card rounded-lg p-2 shadow-sm flex flex-col justify-center border" 
+                                 style="left: ${left}%; width: ${width}%; background-color: ${bgCol}20; border-color: ${bgCol}; border-left-width: 4px;">
+                                <div class="text-[14px] font-bold text-slate-800 truncate">${sc.courseIdName}</div>
+                                <div class="text-[12px] text-slate-600 font-bold">SEC ${sc.sectionNo} | ${sc.day} ${sc.time} น.</div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>`;
+            }).join('');
+
+            document.getElementById('selected-list').innerHTML = selectedCourses.map(sc => `
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 flex justify-between items-center shadow-sm">
+                    <div class="overflow-hidden mr-2">
+                        <div class="font-bold text-[14px] text-slate-800 truncate">${sc.courseIdName}</div>
+                        <div class="text-[12px] font-bold text-slate-800" <!--style="color: ${DAY_COLORS[sc.day]}"-->SEC ${sc.sectionNo} | ${sc.day} ${sc.time} น. | ${sc.room}</div>
+                        <div class="text-[12px] font-bold text-slate-800">${sc.instructor}</div>
+                    </div>
+                    <button onclick="toggleCourse('${encodeURIComponent(sc.courseIdName)}')" class="text-slate-300 hover:text-red-500 transition-colors p-2 flex-shrink-0">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>`).join('');
+            lucide.createIcons();
+        }
+
+            // ฟังก์ชันจัดการการสลับแท็บเมนูรวมทั้งแท็บประเมินการใช้งาน
+    function switchTab(tab) {
+		const isSearch = tab === 'search';
+		const isSchedule = tab === 'schedule';
+		const isEvaluation = tab === 'evaluation';
+
+		document.getElementById('view-search').classList.toggle('hidden', !isSearch);
+		document.getElementById('view-schedule').classList.toggle('hidden', !isSchedule);
+		document.getElementById('view-evaluation').classList.toggle('hidden', !isEvaluation);
+
+		document.getElementById('tab-search').className = isSearch
+			? 'px-4 py-1.5 rounded-lg font-bold bg-white shadow text-orange-600 hover:text-orange-600'
+			: 'px-4 py-1.5 rounded-lg font-bold text-slate-600';
+
+		document.getElementById('tab-schedule').className = isSchedule
+			? 'px-4 py-1.5 rounded-lg font-bold bg-white shadow text-orange-600 hover:text-orange-600'
+			: 'px-4 py-1.5 rounded-lg font-bold text-slate-600';
+
+		document.getElementById('tab-evaluation').className = isEvaluation
+			? 'px-4 py-1.5 rounded-lg font-bold bg-white shadow text-orange-600 hover:text-orange-600'
+			: 'px-4 py-1.5 rounded-lg font-bold text-slate-600';
+
+		const aside = document.getElementById('app-aside');
+		if(aside) aside.classList.toggle('hidden', !isSearch);
+		
+        adjustLayout();
+        window.addEventListener('resize', adjustLayout);
+
+		if (isSchedule) {
+            renderSchedule();
+            const notice = document.getElementById('schedule-notice');
+            if (notice && !sessionStorage.getItem('hideScheduleNotice')) {
+                notice.classList.remove('hidden');
+            }
+        }
+    }
+
+	function adjustLayout() {
+		const header = document.getElementById('app-header');
+        const aside = document.getElementById('app-aside');
+        const filterAside = document.getElementById('filter-aside');
+		const searchBox = document.getElementById('search-box');
+		const courseContainer = document.getElementById('course-container');
+        const viewSearch = document.getElementById('view-search');
+        const viewSchedule = document.getElementById('view-schedule');
+        const viewEvaluation = document.getElementById('view-evaluation');
+
+		if (!header || !aside || !filterAside || !searchBox || !courseContainer || !viewSearch || !viewSchedule || !viewEvaluation) return;
+
+		const hh = header.offsetHeight;
+		if (window.innerWidth < 1024) {
+			searchBox.style.top = hh + 'px';
+            const sb_h = searchBox.offsetHeight;
+            searchBox.style.left = '0px';
+            searchBox.style.width = (viewSearch.offsetWidth+30) + 'px';
+            courseContainer.style.marginTop = (sb_h+100) + 'px';
+            viewSchedule.style.marginTop = (hh+20) + 'px';
+            viewEvaluation.style.marginTop = (hh+20) + 'px';
+		} else {
+            const asideRect = aside.getBoundingClientRect();
+            const leftPos = asideRect.right;
+            const sb_h = searchBox.offsetHeight;
+
+            searchBox.style.top = hh + 'px';
+            aside.style.top = (hh + 50) + 'px';
+            filterAside.style.top = (hh + 10) + 'px';
+            searchBox.style.left = (leftPos-13) + 'px';
+            searchBox.style.width = (viewSearch.offsetWidth + 40) + 'px';
+            courseContainer.style.marginTop = (sb_h + 100) + 'px';
+            viewSchedule.style.marginTop = (hh + 20) + 'px';
+            viewEvaluation.style.marginTop = (hh + 20) + 'px';
+        }
+
+        const footer = document.getElementById('app-footer');
+        if (footer) document.body.style.paddingBottom = footer.offsetHeight + 'px';
+	}
+
+        function downloadSchedulePNG() {
+            const target = document.getElementById('schedule-grid-wrapper');
+
+            if (!target) return;
+
+            html2canvas(target, {
+                backgroundColor: '#ffffff',
+                scale: 2
+            }).then(canvas => {
+                const link = document.createElement('a');
+
+                const date = new Date();
+                const filename =
+                    'ge-kku-schedule-' +
+                    date.getFullYear() +
+                    String(date.getMonth() + 1).padStart(2, '0') +
+                    String(date.getDate()).padStart(2, '0') +
+                    '.png';
+
+                link.download = filename;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            });
+        }
+
+
+
+    // ฟังก์ชันสำหรับส่งข้อมูลแบบประเมินไปยัง Google Apps Script Web App
+    async function submitEvaluation(event) {
+        event.preventDefault();
+        
+        if (!EVAL_APPS_SCRIPT_URL || EVAL_APPS_SCRIPT_URL.includes('ตรงนี้')) {
+            showToast("❌ ยังไม่ได้ตั้งค่า Web App URL ในโค้ดระบบ", "bg-red-600");
+            return;
+        }
+
+        const btn = document.getElementById('submit-eval-btn');
+        btn.disabled = true;
+        btn.innerHTML = 'กำลังส่งข้อมูล...';
+
+        const status = document.getElementById('eval-status').value;
+        const faculty = document.getElementById('eval-faculty').value;
+        const usability = document.querySelector('input[name="eval-usability"]:checked').value;
+        const accuracy = document.querySelector('input[name="eval-accuracy"]:checked').value;
+        const utility = document.querySelector('input[name="eval-utility"]:checked').value;
+		const suggestion = document.getElementById('eval-suggestion').value.trim();
+
+        const payload = {
+			status: status,
+			faculty: faculty,
+			usability: usability,
+			accuracy: accuracy,
+			utility: utility,
+			suggestion: suggestion
+		};
+
+        try {
+            // ส่งข้อมูลไปยัง Google Apps Script
+            await fetch(EVAL_APPS_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors', // 🌟 เพิ่มบรรทัดนี้เพื่อป้องกันการติด CORS ขาตอบกลับ
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify(payload)
+            });
+            
+            // 🌟 เนื่องจากใช้ no-cors เราจะไม่สามารถอ่าน response.json() ได้ 
+            // แต่ถ้าโค้ดรันมาถึงบรรทัดนี้โดยไม่หลุดไป catch แปลว่าส่งข้อมูลออกไปสำเร็จแล้วแน่นอน
+            showToast("✅ บันทึกการประเมินเรียบร้อย ขอบคุณครับ", "bg-green-600");
+            
+            // สั่งรีเซ็ตฟอร์ม
+            if (document.getElementById('evaluation-form')) {
+                document.getElementById('evaluation-form').reset();
+            }
+            
+            // สลับแท็บกลับ (ถ้าต้องการ)
+            switchTab('search');
+
+        } catch (error) {
+            console.error(error);
+            showToast("❌ เกิดข้อผิดพลาดในการส่งข้อมูล", "bg-red-600");
+        }
+    }
+    </script>
+</body>
+</html>
